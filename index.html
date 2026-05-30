@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>日本 震度5以上 震源地マップ（1919年〜）</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Oswald:wght@400;600&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#0d1117; font-family:'Noto Sans JP',sans-serif; color:#e6edf3; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+  header { background:linear-gradient(135deg,#161b22,#0d1117); border-bottom:1px solid #30363d; padding:10px 16px; display:flex; align-items:center; justify-content:space-between; flex-shrink:0; gap:12px; flex-wrap:wrap; }
+  .title-block h1 { font-family:'Oswald',sans-serif; font-size:18px; font-weight:600; letter-spacing:1px; color:#f0f6fc; }
+  .title-block p { font-size:11px; color:#8b949e; margin-top:2px; }
+  .legend { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .legend-item { display:flex; align-items:center; gap:5px; font-size:11px; color:#8b949e; cursor:pointer; padding:3px 8px; border-radius:12px; border:1px solid transparent; transition:all 0.2s; user-select:none; }
+  .legend-item:hover { background:rgba(255,255,255,0.06); border-color:#30363d; }
+  .legend-item.active { background:rgba(255,255,255,0.08); border-color:#58a6ff; color:#e6edf3; }
+  .legend-dot { width:11px; height:11px; border-radius:50%; border:2px solid rgba(255,255,255,0.25); flex-shrink:0; }
+  .stats-bar { display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+  .stat { text-align:center; }
+  .stat-num { font-family:'Oswald',sans-serif; font-size:20px; font-weight:600; line-height:1; }
+  .stat-lbl { font-size:10px; color:#8b949e; margin-top:1px; }
+  #map { flex:1; min-height:0; }
+  .leaflet-tile { filter:brightness(0.55) saturate(0.35) hue-rotate(200deg); }
+  .leaflet-popup-content-wrapper { background:#161b22!important; border:1px solid #30363d!important; border-radius:10px!important; color:#e6edf3!important; box-shadow:0 8px 24px rgba(0,0,0,0.5)!important; }
+  .leaflet-popup-tip { background:#161b22!important; }
+  .popup-inner { padding:4px 0; min-width:200px; }
+  .popup-title { font-weight:700; font-size:14px; color:#f0f6fc; margin-bottom:6px; }
+  .popup-row { display:flex; justify-content:space-between; gap:16px; font-size:12px; color:#8b949e; margin:2px 0; }
+  .popup-row span:last-child { color:#e6edf3; font-weight:500; }
+  .popup-shindo { display:inline-block; padding:2px 8px; border-radius:4px; font-weight:700; font-size:13px; margin-top:6px; }
+  .filter-bar { background:#161b22; border-bottom:1px solid #21262d; padding:7px 16px; display:flex; gap:8px; align-items:center; flex-shrink:0; flex-wrap:wrap; }
+  .filter-label { font-size:11px; color:#8b949e; margin-right:2px; }
+  .filter-btn { padding:3px 10px; border-radius:14px; border:1px solid #30363d; background:transparent; color:#8b949e; font-size:11px; font-family:'Noto Sans JP',sans-serif; cursor:pointer; transition:all 0.18s; }
+  .filter-btn:hover { border-color:#58a6ff; color:#e6edf3; }
+  .filter-btn.active { background:#1f6feb; border-color:#388bfd; color:#fff; }
+  .count-badge { background:#21262d; border:1px solid #30363d; border-radius:10px; padding:2px 10px; font-size:11px; color:#8b949e; margin-left:auto; }
+  #visibleCount { color:#58a6ff; font-weight:700; }
+  .era-note { font-size:10px; color:#484f58; padding:5px 14px; background:#0d1117; border-top:1px solid #21262d; flex-shrink:0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title-block">
+    <h1>🗾 震度5以上 震源地マップ（1919年〜2026年）</h1>
+    <p>気象庁震度観測開始（大正8年）以来の記録 | ※1996年以前は旧震度階級（5・6）で記録</p>
+  </div>
+  <div class="legend">
+    <div class="legend-item active" data-code="5" onclick="toggleShindo(this)"><div class="legend-dot" style="background:#f59e0b"></div>震度5（旧）/ 5強</div>
+    <div class="legend-item active" data-code="6" onclick="toggleShindo(this)"><div class="legend-dot" style="background:#f97316"></div>震度6弱</div>
+    <div class="legend-item active" data-code="65" onclick="toggleShindo(this)"><div class="legend-dot" style="background:#ef4444"></div>震度6強</div>
+    <div class="legend-item active" data-code="7" onclick="toggleShindo(this)"><div class="legend-dot" style="background:#dc2626;border-color:#fca5a5"></div>震度7</div>
+  </div>
+  <div class="stats-bar">
+    <div class="stat"><div class="stat-num" style="color:#58a6ff">107年</div><div class="stat-lbl">記録期間</div></div>
+    <div class="stat"><div class="stat-num" style="color:#ef4444">7</div><div class="stat-lbl">震度7</div></div>
+    <div class="stat"><div class="stat-num" style="color:#f59e0b" id="totalCount">—</div><div class="stat-lbl">総データ数</div></div>
+  </div>
+</header>
+<div class="filter-bar">
+  <span class="filter-label">期間:</span>
+  <button class="filter-btn active" data-period="all" onclick="filterPeriod(this)">全期間</button>
+  <button class="filter-btn" data-period="prewar" onclick="filterPeriod(this)">大正〜戦前 (1919-1944)</button>
+  <button class="filter-btn" data-period="showa" onclick="filterPeriod(this)">昭和戦後 (1945-1989)</button>
+  <button class="filter-btn" data-period="heisei" onclick="filterPeriod(this)">平成 (1989-2019)</button>
+  <button class="filter-btn" data-period="reiwa" onclick="filterPeriod(this)">令和 (2019-現在)</button>
+  <div class="count-badge">表示中: <span id="visibleCount">0</span>件</div>
+</div>
+<div id="map"></div>
+<div class="era-note">出典: 気象庁「過去の地震津波災害」「地震・火山月報付録9（1919〜2025年）」「日本付近の主な被害地震（1996年以降）」/ Wikipedia「日本の地震年表」｜震度5強以上が対象（旧震度5・6含む）。余震・群発地震は主要なもののみ掲載。</div>
+
+<script>
+// =============================================================
+// EARTHQUAKE DATA
+// code: 5=震度5(旧)/5強, 6=6弱, 65=6強, 7=震度7
+// lat, lng, year, code, M, name
+// =============================================================
+const quakes = [
+  // ===== 大正〜戦前 (1919-1944) =====
+  // 気象庁震度データベース付録9、気象庁「過去の地震津波災害」より
+  [35.33, 139.14, 1923, 6,  7.9, "大正関東地震（関東大震災）"],
+  [35.34, 139.05, 1924, 6,  7.3, "丹沢地震（関東大震災余震）"],
+  [35.56, 134.83, 1925, 6,  6.8, "北但馬地震"],
+  [35.63, 134.93, 1927, 6,  7.3, "北丹後地震"],
+  [35.04, 138.97, 1930, 6,  7.3, "北伊豆地震"],
+  [35.02, 138.39, 1935, 6,  6.4, "静岡地震"],
+  [36.66, 138.19, 1941, 6,  6.1, "長野地震"],
+  [35.47, 134.18, 1943, 6,  7.2, "鳥取地震"],
+  [33.57, 136.18, 1944, 6,  7.9, "東南海地震"],
+
+  // ===== 昭和戦後 (1945-1989) =====
+  [34.50, 137.12, 1945, 5,  6.8, "三河地震"],
+  [33.03, 135.62, 1946, 5,  8.0, "南海地震"],
+  [36.17, 136.29, 1948, 6,  7.1, "福井地震"],
+  [38.12, 141.68, 1953, 5,  7.4, "宮城県沖地震"],
+  [38.03, 140.38, 1960, 5,  5.8, "宮城県内陸地震"],
+  [37.68, 139.18, 1964, 5,  7.5, "新潟地震"],
+  [33.20, 141.08, 1972, 6,  7.2, "八丈島東方沖地震"],
+  [38.15, 142.17, 1978, 5,  7.4, "宮城県沖地震(1978)"],
+  [39.06, 141.89, 1978, 5,  7.1, "宮城県沖(6/12)"],
+  [42.07, 142.60, 1982, 6,  7.1, "浦河沖地震"],
+  [40.36, 139.07, 1983, 5,  7.7, "日本海中部地震"],
+  [35.82, 137.56, 1984, 5,  6.8, "長野県西部地震"],
+  [33.14, 130.27, 1987, 5,  6.6, "福岡県西方沖"],
+
+  // ===== 平成初期 (1989-1995) =====
+  [42.92, 144.35, 1993, 6,  7.5, "釧路沖地震"],
+  [42.79, 139.18, 1993, 5,  7.8, "北海道南西沖地震"],
+  [43.37, 147.67, 1994, 6,  8.2, "北海道東方沖地震"],
+  [40.43, 143.75, 1994, 6,  7.6, "三陸はるか沖地震"],
+  [34.60, 135.04, 1995, 7,  7.3, "阪神・淡路大震災（兵庫県南部）"],
+
+  // ===== 平成中期 (1996-2010) =====
+  [31.97, 130.31, 1997, 6,  6.4, "鹿児島県薩摩地方(5月)"],
+  [31.78, 130.36, 1997, 5,  6.6, "鹿児島県薩摩地方(10月)"],
+  [39.81, 140.90, 1998, 6,  6.2, "岩手県内陸北部"],
+  [38.10, 141.70, 2000, 5,  7.2, "宮城県沖"],
+  [34.19, 139.16, 2000, 6,  6.5, "新島・神津島近海(7/1)"],
+  [34.21, 139.23, 2000, 6,  6.1, "新島・神津島近海(7/9)"],
+  [34.42, 139.24, 2000, 6,  6.3, "新島・神津島近海(7/15)"],
+  [33.97, 139.41, 2000, 6,  6.5, "三宅島近海"],
+  [34.27, 139.17, 2000, 6,  6.1, "新島・神津島近海(8/18)"],
+  [35.27, 133.35, 2000, 65, 7.3, "鳥取県西部地震"],
+  [34.13, 132.69, 2001, 6,  6.7, "芸予地震"],
+  [41.78, 143.90, 2003, 6,  8.0, "十勝沖地震"],
+  [38.84, 141.58, 2003, 65, 7.0, "宮城県北部地震"],
+  [37.29, 138.87, 2004, 65, 6.8, "新潟県中越地震(本震)"],
+  [34.70, 130.20, 2005, 6,  7.0, "福岡県西方沖地震"],
+  [38.73, 142.08, 2005, 5,  7.2, "宮城県沖(8月)"],
+  [37.22, 136.69, 2007, 5,  6.9, "能登半島地震"],
+  [37.56, 138.61, 2007, 65, 6.8, "新潟県中越沖地震"],
+  [39.02, 140.88, 2008, 65, 7.2, "岩手・宮城内陸地震"],
+  [39.54, 140.87, 2008, 5,  7.0, "岩手県沿岸北部"],
+  [34.80, 138.50, 2009, 6,  6.6, "駿河湾"],
+
+  // ===== 平成後期 (2011-2019) =====
+  [38.10, 142.86, 2011, 7,  9.0, "東日本大震災（三陸沖）"],
+  [36.10, 141.00, 2011, 6,  7.4, "茨城県沖(3/11余震)"],
+  [37.18, 138.59, 2011, 65, 6.6, "新潟県中越地方(3/12)"],
+  [34.97, 138.71, 2011, 65, 6.0, "静岡県東部(3/15)"],
+  [36.77, 140.69, 2011, 5,  6.1, "茨城県北部(3/19)"],
+  [37.05, 140.88, 2011, 5,  6.7, "福島県浜通り(4/11)"],
+  [36.95, 140.68, 2011, 65, 6.2, "福島県浜通り(4/12)"],
+  [38.30, 141.00, 2011, 5,  6.7, "宮城県沖(4/7)"],
+  [36.69, 137.89, 2014, 6,  6.7, "長野県北部地震"],
+  [32.81, 130.81, 2016, 7,  6.5, "熊本地震(前震4/14)"],
+  [32.75, 130.73, 2016, 7,  7.3, "熊本地震(本震4/16)"],
+  [35.87, 141.60, 2016, 5,  7.4, "福島県沖(11/22)"],
+  [35.38, 133.85, 2016, 6,  6.6, "鳥取県中部地震"],
+  [41.70, 141.40, 2016, 6,  5.3, "内浦湾"],
+  [36.69, 141.00, 2016, 6,  6.3, "茨城県北部(12/28)"],
+  [31.95, 130.56, 2017, 5,  5.3, "鹿児島湾"],
+  [35.84, 137.57, 2017, 5,  5.6, "長野県南部"],
+  [34.84, 130.18, 2018, 5,  6.1, "島根県西部地震"],
+  [34.84, 135.62, 2018, 6,  6.1, "大阪府北部地震"],
+  [42.69, 142.01, 2018, 7,  6.7, "北海道胆振東部地震"],
+  [38.61, 139.47, 2019, 65, 6.7, "山形県沖地震"],
+  [32.71, 131.28, 2019, 6,  5.1, "熊本県熊本地方(1/3)"],
+
+  // ===== 令和 (2019-2026) =====
+  [37.00, 137.30, 2020, 5,  5.5, "石川県能登地方(3/13)"],
+  [37.74, 141.75, 2021, 65, 7.3, "福島県沖(2/13)"],
+  [38.27, 141.73, 2021, 5,  6.9, "宮城県沖(3/20)"],
+  [38.27, 141.73, 2021, 5,  6.8, "宮城県沖(5/1)"],
+  [35.74, 140.09, 2021, 5,  5.9, "千葉県北西部(10/7)"],
+  [39.80, 141.90, 2021, 5,  5.9, "岩手県沖(10/6)"],
+  [37.74, 141.75, 2022, 65, 7.4, "福島県沖(3/16)"],
+  [31.53, 131.71, 2022, 5,  6.6, "日向灘(1/22)"],
+  [37.20, 137.20, 2022, 6,  5.4, "石川県能登地方(6/19)"],
+  [36.50, 140.50, 2022, 5,  4.9, "茨城県南部(11/9)"],
+  [37.50, 137.30, 2023, 65, 6.5, "能登半島沖(5/5)"],
+  [35.34, 140.08, 2023, 5,  5.2, "千葉県南部(5/11)"],
+  [37.50, 137.27, 2024, 7,  7.6, "令和6年能登半島地震(1/1)"],
+  [32.77, 131.67, 2024, 6,  7.1, "日向灘(8/8)"],
+  [33.32, 131.80, 2024, 6,  6.6, "豊後水道(4/17)"],
+  [39.48, 141.54, 2024, 5,  6.0, "岩手県沿岸北部(4/2)"],
+  [31.39, 131.96, 2025, 5,  6.6, "日向灘(1/13)"],
+  [32.82, 130.98, 2025, 5,  5.8, "熊本県阿蘇地方(11/25)"],
+  [40.90, 143.00, 2025, 65, 7.5, "青森県東方沖(12/8)"],
+  [35.28, 133.35, 2026, 5,  6.4, "島根県東部(1/6)"],
+];
+
+document.getElementById('totalCount').textContent = quakes.length;
+
+function shindoStyle(code) {
+  switch(code) {
+    case 7:  return { fill:'#dc2626', stroke:'#fca5a5', label:'震度7' };
+    case 65: return { fill:'#ef4444', stroke:'#fca5a5', label:'震度6強' };
+    case 6:  return { fill:'#f97316', stroke:'#fed7aa', label:'震度6弱' };
+    default: return { fill:'#f59e0b', stroke:'#fde68a', label:'震度5（旧）/5強' };
+  }
+}
+
+function shindoRadius(code) {
+  switch(code) {
+    case 7:  return 15;
+    case 65: return 11;
+    case 6:  return 8;
+    default: return 6;
+  }
+}
+
+let activePeriod = 'all';
+let activeShindo = new Set([5, 6, 65, 7]);
+
+const map = L.map('map', { center:[37.0, 137.0], zoom:5 });
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution:'© OpenStreetMap contributors', maxZoom:18
+}).addTo(map);
+L.control.scale({ imperial:false }).addTo(map);
+
+let markers = [];
+
+function periodMatch(year) {
+  switch(activePeriod) {
+    case 'prewar': return year <= 1944;
+    case 'showa':  return year >= 1945 && year <= 1989;
+    case 'heisei': return year >= 1989 && year <= 2019;
+    case 'reiwa':  return year >= 2019;
+    default:       return true;
+  }
+}
+
+function renderMarkers() {
+  markers.forEach(m => map.removeLayer(m));
+  markers = [];
+  let count = 0;
+  quakes.forEach(([lat, lng, year, code, M, name]) => {
+    if (!periodMatch(year) || !activeShindo.has(code)) return;
+    count++;
+    const s = shindoStyle(code);
+    const r = shindoRadius(code);
+    const circle = L.circleMarker([lat, lng], {
+      radius: r,
+      fillColor: s.fill,
+      fillOpacity: code >= 65 ? 0.88 : 0.72,
+      color: s.stroke,
+      weight: code >= 65 ? 2 : 1,
+    });
+    const badgeStyle = `background:${s.fill}30;color:${s.fill};border:1px solid ${s.fill}60`;
+    circle.bindPopup(`<div class="popup-inner">
+      <div class="popup-title">${name}</div>
+      <div class="popup-row"><span>発生年</span><span>${year}年</span></div>
+      <div class="popup-row"><span>マグニチュード</span><span>M${M}</span></div>
+      <div class="popup-row"><span>震央</span><span>${lat.toFixed(2)}°N, ${lng.toFixed(2)}°E</span></div>
+      <div><span class="popup-shindo" style="${badgeStyle}">${s.label}</span></div>
+    </div>`, { maxWidth:240 });
+    circle.addTo(map);
+    markers.push(circle);
+  });
+  document.getElementById('visibleCount').textContent = count;
+}
+
+function filterPeriod(btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  activePeriod = btn.dataset.period;
+  renderMarkers();
+}
+
+function toggleShindo(el) {
+  const code = parseInt(el.dataset.code);
+  if (activeShindo.has(code)) {
+    if (activeShindo.size === 1) return;
+    activeShindo.delete(code);
+    el.classList.remove('active');
+  } else {
+    activeShindo.add(code);
+    el.classList.add('active');
+  }
+  renderMarkers();
+}
+
+// Info panel
+const infoCtrl = L.control({ position:'bottomleft' });
+infoCtrl.onAdd = function() {
+  const d = L.DomUtil.create('div');
+  d.innerHTML = `<div style="background:rgba(13,17,23,0.88);border:1px solid #30363d;border-radius:8px;padding:9px 13px;font-family:'Noto Sans JP',sans-serif;font-size:11px;color:#8b949e;max-width:220px;backdrop-filter:blur(6px);line-height:1.6">
+    <div style="color:#f0f6fc;font-weight:700;margin-bottom:5px">📋 凡例・注意事項</div>
+    <b style="color:#e6edf3">1919〜1995年:</b> 旧震度階級（5・6）<br>
+    ・震度5 → 黄色マーカー<br>
+    ・震度6 → 橙色マーカー<br>
+    <b style="color:#e6edf3">1996年以降:</b> 現行震度階級<br>
+    ・5強/6弱/6強/7 で色分け<br>
+    <span style="color:#484f58;font-size:10px">主要地震のみ掲載。全記録ではありません。</span>
+  </div>`;
+  return d;
+};
+infoCtrl.addTo(map);
+
+renderMarkers();
+</script>
+</body>
+</html>
